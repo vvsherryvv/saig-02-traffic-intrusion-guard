@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>步行街区车流统计与穿行风险识别辅助平台 · #02</title>
+  <title>步行街车辆闯入与穿行提醒看板 · #02</title>
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
@@ -11,76 +11,102 @@
     <div class="brand">
       <div class="brand-badge">交</div>
       <div>
-        <h1>车流统计与机动车、非机动车穿行识别看板 <span style="color:#38bdf8;font-size:12px;font-weight:600;">#02</span></h1>
-        <div class="brand-sub">江岸区步行街区（三类目标统计 · 禁行区闯入 · 非机动车高速穿行人群）</div>
+        <h1>步行街车辆闯入与穿行提醒看板 <span style="color:#38bdf8;font-size:13px;">#02</span></h1>
+        <div class="brand-sub">自动数汽车/电动车/行人 · 车辆开进步行区或电动车穿行人群立刻红框提醒</div>
       </div>
     </div>
 
     <div class="compliance-strip">
-      <span class="pill">🔒 本地离线运行</span>
-      <span class="pill">🚫 零人脸 / 零号牌身份识别</span>
-      <span class="pill warn">👮 仅作提示 · 须人工复核</span>
-      <span class="pill info tabular" id="devicePill">硬件检测中...</span>
+      <span class="pill">🔒 本地离线（不传云端）</span>
+      <span class="pill">🚫 不识别人脸和车牌</span>
+      <span class="pill warn">👮 仅作提醒 · 需人工确认</span>
+      <span class="pill info tabular" id="devicePill" style="display:none;"></span>
     </div>
 
     <div class="top-actions">
-      <select id="modelSelect" title="切换本地离线检测模型">
-        <option value="rtdetr_l">RT-DETR-L (Apache-2.0 · 推荐)</option>
-        <option value="yolo11l">YOLO11-L (高精度街景)</option>
-        <option value="yolo11m">YOLO11-M (轻量极速)</option>
+      <select id="modelSelect" title="选择本地识别模式">
+        <option value="rtdetr_l">高精度街景模式（推荐）</option>
+        <option value="yolo11l">细小车辆增强模式</option>
+        <option value="yolo11m">轻量极速模式</option>
       </select>
       <input type="file" id="mediaUpload" accept="image/*,video/*" multiple hidden />
-      <button class="btn primary" id="uploadBtn">📤 现场换图 / 视频抽帧测</button>
+      <button class="btn primary big" id="uploadBtn">📤 上传街景照片 / 短视频测试</button>
     </div>
   </header>
 
+  <section class="guide-strip">
+    <div class="guide-box">
+      <div class="guide-step">
+        <div class="step-num">1</div>
+        <div class="step-text">
+          <strong>点下方场景，或直接把照片拖进来</strong>
+          <span>自动标出蓝框汽车、橙框电动车、绿框行人</span>
+        </div>
+      </div>
+      <div class="guide-step">
+        <div class="step-num">2</div>
+        <div class="step-text">
+          <strong>在图上点几下就能画“步行区/禁行区”</strong>
+          <span>画完点“💾 保存方案”，下次一键直接加载</span>
+        </div>
+      </div>
+      <div class="guide-step">
+        <div class="step-num">3</div>
+        <div class="step-text">
+          <strong>看红框提醒，路边空车不会误报</strong>
+          <span>只有真闯入或骑行穿人群才亮红框，最后人工确认</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <main class="layout">
-    <!-- Left Column: Alert Banner + Interactive Canvas + Scenarios -->
+    <!-- Left Column -->
     <section class="col-left">
       <div class="alert-banner level-safe" id="alertBanner">
         <div class="alert-left">
           <div class="alert-dot" id="alertDot" style="background:#10b981;color:#10b981;"></div>
           <div>
-            <div class="alert-title" id="alertTitle">等待分析画面...</div>
-            <div class="alert-hint" id="alertHint">点击下方演练场景或右上角“现场换图”立即开始本地离线识别</div>
+            <div class="alert-title" id="alertTitle">正在加载街景演示画面...</div>
+            <div class="alert-hint" id="alertHint">点击下方现成场景或右上角“上传街景照片”立刻识别</div>
           </div>
         </div>
-        <div class="advisory-tag">辅助提示 · 待人工复核</div>
+        <div class="advisory-tag">⚠️ 仅作提醒 · 需人工确认</div>
       </div>
 
       <div class="card">
         <div class="canvas-toolbar">
           <div class="tool-group">
-            <button class="btn sm active" id="modeViewBtn">🖱️ 查看</button>
-            <button class="btn sm safe" id="modePedZoneBtn">⬟ 划定步行区</button>
-            <button class="btn sm danger" id="modeNoEntryBtn">⬟ 划定禁行区</button>
-            <button class="btn sm" id="modeLineBtn">📏 车流统计线</button>
+            <button class="btn sm active" id="modeViewBtn">🖱️ 浏览</button>
+            <button class="btn sm safe" id="modePedZoneBtn">🟢 画步行区</button>
+            <button class="btn sm danger" id="modeNoEntryBtn">🔴 画禁行区</button>
+            <button class="btn sm" id="modeLineBtn">📏 画车流统计线</button>
             <button class="btn sm" id="resetZonesBtn">↺ 恢复默认</button>
           </div>
           <div class="tool-group">
-            <label class="toggle-chip"><input type="checkbox" id="toggleBoxes" checked /> 三类识别框</label>
-            <label class="toggle-chip"><input type="checkbox" id="toggleAnchors" checked /> 接地锚点</label>
+            <label class="toggle-chip"><input type="checkbox" id="toggleBoxes" checked /> 识别框</label>
             <label class="toggle-chip"><input type="checkbox" id="toggleZones" checked /> 区域围栏</label>
-            <label class="toggle-chip"><input type="checkbox" id="toggleTraj" checked /> 轨迹/速度</label>
+            <label class="toggle-chip" style="display:none;"><input type="checkbox" id="toggleAnchors" checked /> 接地锚点</label>
+            <label class="toggle-chip" style="display:none;"><input type="checkbox" id="toggleTraj" checked /> 轨迹</label>
           </div>
         </div>
 
         <div class="stage-wrap" id="stageWrap">
           <canvas id="sceneCanvas" width="960" height="540"></canvas>
-          <div class="canvas-badge-bl tabular" id="canvasMeta">拖拽任意本地图片或 10s 短视频至此处即刻现场检测</div>
+          <div class="canvas-badge-bl tabular" id="canvasMeta">💡 直接把街景照片拖到这里就能马上检测</div>
           <div class="canvas-legend-br">
             <span><i class="leg-dot" style="background:#38bdf8;"></i>机动车</span>
             <span><i class="leg-dot" style="background:#f59e0b;"></i>非机动车</span>
             <span><i class="leg-dot" style="background:#34d399;"></i>行人</span>
-            <span><i class="leg-dot" style="background:#ef4444;"></i>风险提示目标</span>
+            <span><i class="leg-dot" style="background:#ef4444;"></i>闯入/穿行提醒</span>
           </div>
-          <div class="loading-overlay" id="loadingOverlay">⚡ 本地模型离线识别中...</div>
+          <div class="loading-overlay" id="loadingOverlay">⚡ 正在本地离线识别车辆和行人...</div>
         </div>
 
         <div class="draw-tip" id="drawTip">
-          <span id="drawTipText">点击画面绘制多边形顶点</span>
+          <span id="drawTipText">在图片上点 3 个以上的角围出区域，再点右边“✅ 画好了”</span>
           <div style="display:flex;gap:6px;">
-            <button class="btn sm primary" id="finishDrawBtn">完成闭合</button>
+            <button class="btn sm primary" id="finishDrawBtn">✅ 画好了</button>
             <button class="btn sm" id="cancelDrawBtn">取消</button>
           </div>
         </div>
@@ -88,115 +114,97 @@
 
       <div class="card">
         <div class="card-head">
-          <div class="card-title">🎬 公开集与街区演练场景 <span class="muted" id="sourceLicenseLabel" style="font-weight:400;font-size:11px;"></span></div>
-          <button class="btn sm" id="clearFlowBtn" title="清零累计车流计数">清零累计车流</button>
+          <div class="card-title">🖼️ 一键切换演示场景 <span class="muted" id="sourceLicenseLabel" style="font-weight:400;font-size:11.5px;"></span></div>
+          <button class="btn sm" id="clearFlowBtn">清零累计车流</button>
         </div>
         <div class="scenario-tabs" id="scenarioTabs"></div>
         <div class="frame-strip" id="frameStrip"></div>
       </div>
     </section>
 
-    <!-- Right Column: KPIs, Events, Savable Zones, Anti-FP Config, Human Review -->
+    <!-- Right Column -->
     <section class="col-right">
       <div class="card">
         <div class="kpi-grid">
           <div class="kpi-box">
-            <div class="kpi-label"><span>机动车</span><span style="color:#38bdf8;font-weight:700;">车流</span></div>
+            <div class="kpi-label"><span>🚗 机动车</span><span style="color:#38bdf8;font-weight:700;">汽车/公交/货车</span></div>
             <div class="kpi-val tabular" id="kpiMotor" style="color:#38bdf8;">0 辆</div>
-            <div class="kpi-sub tabular" id="kpiMotorSub">累计统计 0 辆（小客车/公交/货车）</div>
+            <div class="kpi-sub tabular" id="kpiMotorSub">累计车流 0 辆</div>
           </div>
           <div class="kpi-box">
-            <div class="kpi-label"><span>非机动车</span><span style="color:#f59e0b;font-weight:700;">穿行重点</span></div>
+            <div class="kpi-label"><span>🛵 非机动车</span><span style="color:#f59e0b;font-weight:700;">电动车/单车</span></div>
             <div class="kpi-val tabular" id="kpiNonMotor" style="color:#f59e0b;">0 辆</div>
-            <div class="kpi-sub tabular" id="kpiNonMotorSub">骑行中 0 · 空车停放 0（已防误报）</div>
+            <div class="kpi-sub tabular" id="kpiNonMotorSub">骑行 0 · 空车停放 0（不误报）</div>
           </div>
           <div class="kpi-box">
-            <div class="kpi-label"><span>行人统计</span><span style="color:#34d399;font-weight:700;">步行区分</span></div>
+            <div class="kpi-label"><span>🚶 行人</span><span style="color:#34d399;font-weight:700;">步行区分</span></div>
             <div class="kpi-val tabular" id="kpiPed" style="color:#34d399;">0 人</div>
-            <div class="kpi-sub tabular" id="kpiPedSub">步行 0 人 · 骑乘人员 0 人</div>
+            <div class="kpi-sub tabular" id="kpiPedSub">步行 0 人 · 骑车 0 人</div>
           </div>
           <div class="kpi-box">
-            <div class="kpi-label"><span>单图处理耗时</span><span class="tag-badge pass" id="kpiSpeedBadge">≤1s 达标</span></div>
+            <div class="kpi-label"><span>⚡ 处理速度</span><span class="tag-badge pass" id="kpiSpeedBadge">≤1秒 达标</span></div>
             <div class="kpi-val tabular" id="kpiLatency">-- ms</div>
-            <div class="kpi-sub tabular" id="kpiLatencySub">总车流量 0 辆 · 100% 本地离线</div>
+            <div class="kpi-sub tabular" id="kpiLatencySub">本地秒出结果</div>
           </div>
         </div>
       </div>
 
       <div class="card">
         <div class="card-head">
-          <div class="card-title">🚨 实时风险提示事件（闯入禁行区 / 非机动车穿行）</div>
-          <span class="tag-badge pass tabular" id="eventCountBadge">0 条提示</span>
+          <div class="card-title">🚨 当前风险提醒（闯入禁行区 / 电动车穿行）</div>
+          <span class="tag-badge pass tabular" id="eventCountBadge">0 条提醒</span>
         </div>
         <div class="list-box" id="eventList">
-          <div class="event-row safe"><div class="event-head">当前未触发风险提示</div></div>
+          <div class="event-row safe"><div class="event-head">✅ 一切正常，没有车辆闯入</div></div>
         </div>
       </div>
 
       <div class="card">
         <div class="card-head">
-          <div class="card-title">💾 步行区 / 禁行区配置（界面可画 · 持久化保存）</div>
-          <button class="btn sm" id="exportZonesBtn">导出 JSON</button>
+          <div class="card-title">💾 区域管理与保存（画好可永久保存）</div>
+          <button class="btn sm" id="exportZonesBtn">导出文件</button>
         </div>
         <div class="save-bar">
-          <input type="text" id="presetNameInput" placeholder="输入区域方案名称（如：黎黄陂路北口晚高峰禁行方案）" />
+          <input type="text" id="presetNameInput" placeholder="给当前画好的区域起个名字，如：江汉路禁行区" />
           <button class="btn sm primary" id="savePresetBtn">💾 保存方案</button>
         </div>
-        <div class="list-box" id="zoneList" style="max-height:140px;"></div>
+        <div class="list-box" id="zoneList" style="max-height:145px;"></div>
         <div class="preset-strip" id="presetStrip"></div>
       </div>
 
       <div class="card">
         <div class="card-head">
-          <div class="card-title">⚙️ 检测置信度与防误报参数（毫秒级重算）</div>
-          <button class="btn sm" id="resetCfgBtn">默认</button>
-        </div>
-        <div class="cfg-grid">
-          <div class="cfg-cell">
-            <label>机动车置信度</label>
-            <input type="number" id="cfgConfMotor" step="0.05" min="0.2" max="0.9" value="0.48" class="tabular" />
-          </div>
-          <div class="cfg-cell">
-            <label>非机动车置信度</label>
-            <input type="number" id="cfgConfNonMotor" step="0.05" min="0.2" max="0.9" value="0.42" class="tabular" />
-          </div>
-          <div class="cfg-cell">
-            <label>行人置信度</label>
-            <input type="number" id="cfgConfPed" step="0.05" min="0.2" max="0.9" value="0.48" class="tabular" />
-          </div>
-          <div class="cfg-cell">
-            <label>高速穿行阈值(km/h)</label>
-            <input type="number" id="cfgSpeedTh" step="1" min="5" max="50" value="15" class="tabular" />
-          </div>
-          <div class="cfg-cell">
-            <label>贴近行人数阈值</label>
-            <input type="number" id="cfgWeavePed" step="1" min="1" max="10" value="2" class="tabular" />
-          </div>
-          <div class="cfg-cell">
-            <label>入区内缩防误报</label>
-            <input type="number" id="cfgMargin" step="0.002" min="0" max="0.05" value="0.004" class="tabular" />
-          </div>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="card-head">
-          <div class="card-title">👮 人工复核确认台账（红线保障）</div>
-          <span class="muted" id="reviewCountLabel" style="font-size:11px;">0 条记录</span>
+          <div class="card-title">👮 人工复核确认（必须由人判断）</div>
+          <span class="muted" id="reviewCountLabel" style="font-size:12px;">0 条记录</span>
         </div>
         <div class="review-disclaimer">
-          所有车流闯入与高速穿行结果仅作为“辅助提示”进入人工复核；系统不做自动定性、不做自动处置，不做人脸识别或号牌身份比对。
+          所有红框仅作辅助提醒，不识别车牌和人脸、不自动罚款或处置，请值班人员看图确认。
         </div>
         <div class="review-inputs">
-          <input type="text" id="reviewerInput" value="值守民警01" placeholder="复核人" />
-          <input type="text" id="reviewNoteInput" placeholder="填写人工复核意见（如：确认电动车穿行步行区，通知路口劝导）" />
+          <input type="text" id="reviewerInput" value="值班民警01" placeholder="复核人姓名" />
+          <input type="text" id="reviewNoteInput" placeholder="简短备注（选填，例如：已通知现场人员劝导）" />
         </div>
         <div class="review-btns">
-          <button class="btn sm primary" data-decision="confirmed">✅ 确认风险提示</button>
-          <button class="btn sm" data-decision="manual_dispatch">👀 转人工现场核查</button>
-          <button class="btn sm danger" data-decision="false_positive">✕ 标注误报/忽略</button>
+          <button class="btn sm primary" data-decision="confirmed">✅ 确认闯入/穿行</button>
+          <button class="btn sm" data-decision="manual_dispatch">👀 派人去劝导</button>
+          <button class="btn sm danger" data-decision="false_positive">✕ 误报忽略</button>
         </div>
         <div class="review-log" id="reviewLog"></div>
+
+        <details class="adv-box">
+          <summary>🔧 高级参数调节（置信度 / 车速阈值 / 防误报灵敏度）<span>展开 ▾</span></summary>
+          <div style="display:flex;justify-content:flex-end;margin-bottom:7px;">
+            <button class="btn sm" id="resetCfgBtn">恢复默认参数</button>
+          </div>
+          <div class="cfg-grid">
+            <div class="cfg-cell"><label>机动车灵敏度</label><input type="number" id="cfgConfMotor" step="0.05" min="0.2" max="0.9" value="0.48" class="tabular" /></div>
+            <div class="cfg-cell"><label>非机动车灵敏度</label><input type="number" id="cfgConfNonMotor" step="0.05" min="0.2" max="0.9" value="0.42" class="tabular" /></div>
+            <div class="cfg-cell"><label>行人灵敏度</label><input type="number" id="cfgConfPed" step="0.05" min="0.2" max="0.9" value="0.48" class="tabular" /></div>
+            <div class="cfg-cell"><label>高速阈值(km/h)</label><input type="number" id="cfgSpeedTh" step="1" min="5" max="50" value="15" class="tabular" /></div>
+            <div class="cfg-cell"><label>周围最少行人数</label><input type="number" id="cfgWeavePed" step="1" min="1" max="10" value="2" class="tabular" /></div>
+            <div class="cfg-cell"><label>边界内缩防误报</label><input type="number" id="cfgMargin" step="0.002" min="0" max="0.05" value="0.004" class="tabular" /></div>
+          </div>
+        </details>
       </div>
     </section>
   </main>
