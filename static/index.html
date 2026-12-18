@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
+  <link rel="icon" href="data:,">
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>步行街车辆闯入与穿行提醒看板 · #02</title>
@@ -35,6 +36,12 @@
   </header>
 
   <section class="guide-strip">
+    <div class="weather-bar">
+      <label><input id="weather" type="checkbox"> 雨雪雾增强 · 双模型交叉检测</label>
+      <span id="comparison" aria-live="polite"></span>
+      <span>视频取前 30 秒 · 每秒 2 帧</span>
+      <button hidden class="btn sm" id="saveFrames">导出逐帧 CSV</button>
+    </div>
     <div class="guide-box">
       <div class="guide-step">
         <div class="step-num">1</div>

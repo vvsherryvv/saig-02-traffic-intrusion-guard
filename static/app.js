@@ -104,7 +104,22 @@
       if (files.length > 0) handleUploadedFiles(files);
     });
 
+    $("saveFrames").onclick = () => {
+      const csv = ["秒,原图机动车,原图非机动车,原图行人,输出机动车,输出非机动车,输出行人,耗时ms", ...rows].join("\n");
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob(["\uFEFF", csv], {type:"text/csv"}));
+      a.download = "frames.csv";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    };
+    $("weather").onchange = async () => {
+      $("saveFrames").hidden = true;
+      state.prevDetections = null;
+      state.cumulativeFlow = {motor:0, non_motor:0, frames:0};
+      await rerunCurrent();
+    };
     $("modelSelect").addEventListener("change", async (e) => {
+      $("saveFrames").hidden = true;
       state.modelId = e.target.value;
       // Calibrate sensible default confidence when switching between RT-DETR and YOLO11
       if (state.modelId === "rtdetr_l") {
@@ -183,6 +198,8 @@
   async function selectScenario(scId) {
     const sc = state.scenarios.find((s) => s.id === scId);
     if (!sc) return;
+    $("weather").checked = ["weather", "snow"].includes(sc.id);
+    $("saveFrames").hidden = true;
     state.currentScenario = sc;
     state.currentFrameIdx = 0;
     state.zones = JSON.parse(JSON.stringify(sc.default_zones || []));
@@ -225,39 +242,53 @@
   }
 
   // --- Local Upload (Single Image, Multi-Frame Sequence, or Local Video Frame-Extraction) ---
-  async function extractFramesFromVideo(videoFile, maxFrames = 10) {
-    const url = URL.createObjectURL(videoFile);
+  let rows = [];
+  async function extractFramesFromVideo(file) {
     const video = document.createElement("video");
-    video.src = url; video.muted = true; video.playsInline = true;
-    await new Promise((res, rej) => {
-      video.onloadedmetadata = res;
-      video.onerror = () => rej(new Error("无法解码本地视频文件"));
-    });
-    const dur = Math.max(0.5, video.duration || 10);
-    const count = Math.min(maxFrames, Math.max(2, Math.round(dur)));
-    state.settings.frame_dt_s = Number((dur / Math.max(1, count - 1)).toFixed(2));
-    const tmp = document.createElement("canvas");
-    tmp.width = video.videoWidth; tmp.height = video.videoHeight;
-    const tctx = tmp.getContext("2d");
-    const frames = [];
-    for (let i = 0; i < count; i++) {
-      const t = Math.min(dur - 0.05, (i / Math.max(1, count - 1)) * (dur - 0.05));
-      await new Promise((res) => { video.onseeked = res; video.currentTime = t; });
-      tctx.drawImage(video, 0, 0, tmp.width, tmp.height);
-      const blob = await new Promise((res) => tmp.toBlob(res, "image/jpeg", 0.92));
-      frames.push(new File([blob], `${videoFile.name}_t${t.toFixed(1)}s.jpg`, { type: "image/jpeg" }));
+    const url = URL.createObjectURL(file);
+    video.muted = true;
+    video.playsInline = true;
+    function waitFor(event, start) {
+      return new Promise((resolve, reject) => {
+        const fail = () => { clearTimeout(timer); reject(new Error("视频解码失败，请尝试 H.264 MP4")); };
+        const timer = setTimeout(fail, 15000);
+        video.onerror = fail;
+        video[event] = () => { clearTimeout(timer); resolve(); };
+        start();
+      });
     }
-    URL.revokeObjectURL(url);
-    return frames;
+    try {
+      await waitFor("onloadedmetadata", () => { video.src = url; });
+      if (!Number.isFinite(video.duration) || !video.videoWidth) throw new Error("无法读取视频时长或尺寸");
+      const canvas = document.createElement("canvas");
+      const scale = Math.min(1, 1920 / Math.max(video.videoWidth, video.videoHeight));
+      canvas.width = Math.round(video.videoWidth * scale);
+      canvas.height = Math.round(video.videoHeight * scale);
+      const frames = [];
+      for (let t = 0; t < Math.min(30, video.duration); t += 0.5) {
+        await waitFor("onseeked", () => { video.currentTime = t; });
+        canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", 0.92));
+        if (!blob) throw new Error("无法生成视频帧");
+        const frame = new File([blob], file.name + "_" + t.toFixed(1) + "s.jpg", {type:"image/jpeg"});
+        frame.videoTime = t;
+        frames.push(frame);
+      }
+      if (!frames.length) throw new Error("视频为空");
+      return frames;
+    } finally { URL.revokeObjectURL(url); }
   }
 
   async function handleUploadedFiles(files) {
+    rows = [];
+    $("saveFrames").hidden = true;
     const videoFile = files.find((f) => f.type.startsWith("video/"));
     if (videoFile) {
+      $("comparison").textContent = "正在读取本地视频…";
       $("loadingOverlay").textContent = "🎞️ 正在本地离线抽帧为图片序列...";
       $("loadingOverlay").classList.add("visible");
       try {
-        files = await extractFramesFromVideo(videoFile, 10);
+        files = await extractFramesFromVideo(videoFile);
       } catch (err) {
         alert(err.message);
         $("loadingOverlay").classList.remove("visible");
@@ -266,7 +297,7 @@
       }
       $("loadingOverlay").textContent = "⚡ 本地模型离线识别中...";
     }
-    files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    if (!videoFile) files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
     state.prevDetections = null;
     state.cumulativeFlow = { motor: 0, non_motor: 0, frames: 0 };
 
@@ -279,7 +310,7 @@
       await loadImageToCanvas(url);
       URL.revokeObjectURL(url);
       await runAnalyze({ file: f, isSequence: files.length > 1 });
-      if (i < files.length - 1) await new Promise((r) => setTimeout(r, 350));
+      if (i < files.length - 1) await new Promise((r) => setTimeout(r, videoFile ? 0 : 350));
     }
   }
 
@@ -296,6 +327,7 @@
       if (file) fd.append("file", file);
       if (sampleFile) fd.append("sample_file", sampleFile);
       fd.append("model_id", state.modelId);
+      fd.append("weather", String($("weather").checked));
       fd.append("zones_json", JSON.stringify(state.zones));
       fd.append("count_lines_json", JSON.stringify(state.countLines));
       fd.append("settings_json", JSON.stringify(state.settings));
@@ -309,6 +341,17 @@
         throw new Error(err.detail || "推理失败");
       }
       const data = await res.json();
+      const compare = $("weather").checked;
+      const counts = c => [c.motor_vehicle, c.non_motor_vehicle, c.pedestrian];
+      const before = counts(data.baseline || data.counts), after = counts(data.counts);
+      const result = compare ? `机动车 / 两轮车 / 行人　原图 ${before.join("/")} → 增强 ${after.join("/")}` : "清晰图建议关闭增强";
+      $("comparison").textContent = result + " · " + data.timing.total_ms + " ms";
+      if (file && file.videoTime != null && rows.length === file.videoTime * 2) {
+        rows.push([file.videoTime, ...before, ...after, data.timing.total_ms].join(","));
+        $("saveFrames").hidden = false;
+        $("comparison").textContent += " · " + file.videoTime + " 秒";
+      }
+
       state.analysis = data;
       state.prevDetections = isSequence ? data.detections : null;
       state.cumulativeFlow.frames += 1;

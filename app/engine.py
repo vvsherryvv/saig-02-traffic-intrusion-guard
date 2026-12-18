@@ -294,6 +294,7 @@ class TrafficIntrusionEngine:
         count_lines: list[dict[str, Any]] | None = None,
         settings: dict[str, Any] | None = None,
         prev_detections: list[dict[str, Any]] | None = None,
+        weather: bool = False,
     ) -> dict[str, Any]:
         t0 = time.perf_counter()
         rgb = img.convert("RGB")
@@ -314,42 +315,63 @@ class TrafficIntrusionEngine:
             device=str(self.device),
             verbose=False,
         )
+        views = [res[0]]
+        if weather:
+            from .weather import restore
+            restored = restore(rgb)
+            views.append(model.predict(restored, classes=TARGET_COCO_IDS, conf=0.18,
+                         imgsz=640 if chosen_id == "rtdetr_l" else 960,
+                         device=str(self.device), verbose=False)[0])
+            other = "yolo11l" if chosen_id == "rtdetr_l" else "rtdetr_l"
+            _, secondary = self.get_model(other)
+            views.append(secondary.predict(restored, classes=TARGET_COCO_IDS,
+                         conf=0.55, imgsz=960 if other == "yolo11l" else 640,
+                         device=str(self.device), verbose=False)[0])
         self._sync()
         infer_ms = (time.perf_counter() - ti0) * 1000.0
 
         raw_dets: list[dict[str, Any]] = []
-        boxes = res[0].boxes
-        if boxes is not None and len(boxes) > 0:
-            xyxy = boxes.xyxy.cpu().numpy()
-            confs = boxes.conf.cpu().numpy()
-            clss = boxes.cls.cpu().numpy().astype(int)
-            for idx, (box, conf, cid) in enumerate(zip(xyxy, confs, clss)):
-                if cid not in COCO_TO_CATEGORY:
-                    continue
-                cat, cat_zh, sub = COCO_TO_CATEGORY[cid]
-                x1 = float(np.clip(box[0] / max(w, 1), 0.0, 1.0))
-                y1 = float(np.clip(box[1] / max(h, 1), 0.0, 1.0))
-                x2 = float(np.clip(box[2] / max(w, 1), 0.0, 1.0))
-                y2 = float(np.clip(box[3] / max(h, 1), 0.0, 1.0))
-                area = (x2 - x1) * (y2 - y1)
-                if area < 0.00035:  # suppress distant micro-noise
-                    continue
-                cx = (x1 + x2) * 0.5
-                # Ground-contact anchor near bottom edge of wheels/feet to eliminate perspective false alarms
-                gy = y2 - (y2 - y1) * 0.05
-                blur_score = _compute_motion_blur_ratio(gray, [x1, y1, x2, y2], bg_lap_var) if cat == "non_motor_vehicle" else 0.0
-                raw_dets.append({
-                    "id": f"d{idx+1}",
-                    "coco_id": int(cid),
-                    "category": cat,
-                    "category_zh": cat_zh,
-                    "sublabel": sub,
-                    "sublabel_zh": SUBLABEL_ZH.get(sub, sub),
-                    "conf": round(float(conf), 3),
-                    "bbox": [round(x1, 4), round(y1, 4), round(x2, 4), round(y2, 4)],
-                    "anchor": [round(cx, 4), round(gy, 4)],
-                    "blur_score": blur_score,
-                })
+        for supplemental, view in enumerate(views):
+            if supplemental == 1:
+                original, raw_dets = raw_dets, []
+            boxes = view.boxes
+            if boxes is not None and len(boxes) > 0:
+                xyxy = boxes.xyxy.cpu().numpy()
+                confs = boxes.conf.cpu().numpy()
+                clss = boxes.cls.cpu().numpy().astype(int)
+                for idx, (box, conf, cid) in enumerate(zip(xyxy, confs, clss)):
+                    if cid not in COCO_TO_CATEGORY:
+                        continue
+                    cat, cat_zh, sub = COCO_TO_CATEGORY[cid]
+                    x1 = float(np.clip(box[0] / max(w, 1), 0.0, 1.0))
+                    y1 = float(np.clip(box[1] / max(h, 1), 0.0, 1.0))
+                    x2 = float(np.clip(box[2] / max(w, 1), 0.0, 1.0))
+                    y2 = float(np.clip(box[3] / max(h, 1), 0.0, 1.0))
+                    if supplemental == 2:
+                        match = next((old for old in raw_dets if old["category"] == cat
+                                      and _box_iou(old["bbox"], [x1, y1, x2, y2]) >= 0.35), None)
+                        if match:
+                            match["conf"] = max(match["conf"], round(float(conf), 3))
+                            continue
+                    area = (x2 - x1) * (y2 - y1)
+                    if area < 0.00035:  # suppress distant micro-noise
+                        continue
+                    cx = (x1 + x2) * 0.5
+                    # Ground-contact anchor near bottom edge of wheels/feet to eliminate perspective false alarms
+                    gy = y2 - (y2 - y1) * 0.05
+                    blur_score = _compute_motion_blur_ratio(gray, [x1, y1, x2, y2], bg_lap_var) if cat == "non_motor_vehicle" else 0.0
+                    raw_dets.append({
+                        "id": f"d{len(raw_dets)+1}",
+                        "coco_id": int(cid),
+                        "category": cat,
+                        "category_zh": cat_zh,
+                        "sublabel": sub,
+                        "sublabel_zh": SUBLABEL_ZH.get(sub, sub),
+                        "conf": round(float(conf), 3),
+                        "bbox": [round(x1, 4), round(y1, 4), round(x2, 4), round(y2, 4)],
+                        "anchor": [round(cx, 4), round(gy, 4)],
+                        "blur_score": blur_score,
+                    })
 
         analysis_id = uuid.uuid4().hex[:12]
         cached = CachedTrafficFrame(
@@ -369,6 +391,11 @@ class TrafficIntrusionEngine:
             settings=settings,
             prev_detections=prev_detections,
         )
+        if weather:
+            from dataclasses import replace
+            base = self.evaluate_rules(cached=replace(cached, raw_dets=original),
+                                       zones=[], count_lines=[], settings=settings)
+            payload["baseline"] = base["counts"]
         total_ms = (time.perf_counter() - t0) * 1000.0
         payload["timing"] = {
             "inference_ms": round(infer_ms, 1),

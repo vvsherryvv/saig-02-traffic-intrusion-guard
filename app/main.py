@@ -49,6 +49,10 @@ def _write_json(path: Path, data: Any) -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     engine.warmup()
+    demo = SAMPLE_DIR / "ai_rain.jpg"
+    if demo.is_file() and (BASE_DIR / "models/yolo11l.pt").is_file():
+        with Image.open(demo) as image:
+            engine.analyze_image(image, weather=True, model_id="rtdetr_l")
     yield
 
 
@@ -108,6 +112,7 @@ def _parse_json(raw: str | None, default: Any) -> Any:
 async def analyze(
     file: UploadFile | None = File(default=None),
     sample_file: str | None = Form(default=None),
+    weather: bool = Form(False),
     model_id: str | None = Form(default=None),
     zones_json: str | None = Form(default=None),
     count_lines_json: str | None = Form(default=None),
@@ -137,7 +142,7 @@ async def analyze(
 
     result = engine.analyze_image(
         img=img,
-        model_id=model_id,
+        model_id=model_id, weather=weather,
         zones=_parse_json(zones_json, []),
         count_lines=_parse_json(count_lines_json, []),
         settings=_parse_json(settings_json, {}),
