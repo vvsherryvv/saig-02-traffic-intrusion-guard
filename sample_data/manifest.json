@@ -1,0 +1,195 @@
+{
+  "scenarios": [
+    {
+      "id": "ebike_weaving",
+      "name": "场景一：步行街电动车穿行人群（含空车防误报）",
+      "source_license": "AI 生成街区演练图（零真实监控、零隐私风险）",
+      "default_zones": [
+        {
+          "id": "z_ped_main",
+          "name": "黎黄陂路核心步行区",
+          "zone_type": "pedestrian_zone",
+          "forbidden_classes": [
+            "motor_vehicle",
+            "non_motor_vehicle"
+          ],
+          "points": [
+            [
+              0.06,
+              0.28
+            ],
+            [
+              0.83,
+              0.28
+            ],
+            [
+              0.84,
+              0.96
+            ],
+            [
+              0.05,
+              0.96
+            ]
+          ]
+        }
+      ],
+      "default_count_lines": [
+        {
+          "id": "c1",
+          "name": "步行街中段断面",
+          "p1": [
+            0.12,
+            0.72
+          ],
+          "p2": [
+            0.8,
+            0.72
+          ]
+        }
+      ],
+      "frames": [
+        {
+          "id": "f1",
+          "title": "电动车穿行步行人群（骑行中 vs 右侧停放空车）",
+          "file": "ai_ebike_weaving_crowd.jpg",
+          "source": "AI 生成演练图"
+        }
+      ]
+    },
+    {
+      "id": "car_intrusion",
+      "name": "场景二：车辆驶入禁行区（区外车流零误报）",
+      "source_license": "AI 生成街区演练图（零真实监控、零隐私风险）",
+      "default_zones": [
+        {
+          "id": "z_no_entry",
+          "name": "步行广场禁行区",
+          "zone_type": "no_entry_zone",
+          "forbidden_classes": [
+            "motor_vehicle",
+            "non_motor_vehicle"
+          ],
+          "points": [
+            [
+              0.02,
+              0.22
+            ],
+            [
+              0.64,
+              0.22
+            ],
+            [
+              0.65,
+              0.96
+            ],
+            [
+              0.02,
+              0.96
+            ]
+          ]
+        }
+      ],
+      "default_count_lines": [
+        {
+          "id": "c1",
+          "name": "外侧机动车道断面",
+          "p1": [
+            0.67,
+            0.45
+          ],
+          "p2": [
+            0.98,
+            0.45
+          ]
+        }
+      ],
+      "frames": [
+        {
+          "id": "f1",
+          "title": "小客车与电动车闯入步行广场（右侧车流区外正常）",
+          "file": "ai_car_intrusion_pedestrian.jpg",
+          "source": "AI 生成演练图"
+        }
+      ]
+    },
+    {
+      "id": "mixed_flow",
+      "name": "场景三：街口三类车流统计（AI + COCO 公开集）",
+      "source_license": "AI 生成 + COCO 2017 公开数据集（CC-BY 4.0）",
+      "default_zones": [
+        {
+          "id": "z_sidewalk",
+          "name": "路口斑马线与人行步行区",
+          "zone_type": "pedestrian_zone",
+          "forbidden_classes": [
+            "motor_vehicle"
+          ],
+          "points": [
+            [
+              0.04,
+              0.62
+            ],
+            [
+              0.34,
+              0.62
+            ],
+            [
+              0.34,
+              0.96
+            ],
+            [
+              0.04,
+              0.96
+            ]
+          ]
+        }
+      ],
+      "default_count_lines": [
+        {
+          "id": "c1",
+          "name": "主干道车流统计线",
+          "p1": [
+            0.1,
+            0.56
+          ],
+          "p2": [
+            0.92,
+            0.56
+          ]
+        }
+      ],
+      "frames": [
+        {
+          "id": "m1",
+          "title": "商业街口三类混行全景（AI 演练图）",
+          "file": "ai_mixed_traffic_intersection.jpg",
+          "source": "AI 生成演练图"
+        },
+        {
+          "id": "coco_1",
+          "title": "COCO街景1 · 混行广场（行人+非机动车+机动车）",
+          "file": "coco_000000000641.jpg",
+          "source": "COCO 2017 (CC-BY 4.0)"
+        },
+        {
+          "id": "coco_2",
+          "title": "COCO街景2 · 非机动车与行人混行",
+          "file": "coco_000000000531.jpg",
+          "source": "COCO 2017 (CC-BY 4.0)"
+        },
+        {
+          "id": "coco_3",
+          "title": "COCO街景3 · 商业街行人+机动车",
+          "file": "coco_000000000257.jpg",
+          "source": "COCO 2017 (CC-BY 4.0)"
+        },
+        {
+          "id": "coco_4",
+          "title": "COCO街景4 · 街道车辆与人群",
+          "file": "coco_000000000149.jpg",
+          "source": "COCO 2017 (CC-BY 4.0)"
+        }
+      ]
+    }
+  ]
+}
