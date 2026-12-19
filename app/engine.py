@@ -54,26 +54,40 @@ SUBLABEL_ZH = {
 }
 
 MODEL_REGISTRY = {
+    "yolo26m": {
+        "name": "YOLO26-M (NMS-Free 端侧小目标 · 推荐)",
+        "file": "yolo26m.pt",
+        "arch": "yolo",
+        "license": "AGPL-3.0 (Ultralytics)",
+        "desc": "端到端无 NMS + 去 DFL + STAL 小目标增强，VisDrone 高空斜俯拍 F1 与小目标召回全面优于 YOLO11",
+    },
+    "yolo26s": {
+        "name": "YOLO26-S (纯CPU/多路端侧极速)",
+        "file": "yolo26s.pt",
+        "arch": "yolo",
+        "license": "AGPL-3.0 (Ultralytics)",
+        "desc": "仅 20.4 MB，纯 CPU 推理约 45 ms（较 YOLO11l 快 2.3 倍），适合无卡工控机多路巡检",
+    },
     "rtdetr_l": {
-        "name": "RT-DETR-L (Apache-2.0 · 高精度推荐)",
+        "name": "RT-DETR-L (Apache-2.0 · 商用友好)",
         "file": "rtdetr-l.pt",
         "arch": "rtdetr",
         "license": "Apache-2.0 (Baidu PaddleDetection / Ultralytics)",
-        "desc": "端到端 Transformer 检测器，拥挤遮挡抗漏检强、商用/分发许可友好",
+        "desc": "端到端 Transformer 检测器，商用/分发许可友好",
     },
     "yolo11l": {
-        "name": "YOLO11-L (高精度街景)",
+        "name": "YOLO11-L (历史基线对照)",
         "file": "yolo11l.pt",
         "arch": "yolo",
         "license": "AGPL-3.0 (Ultralytics)",
-        "desc": "大参数量 CNN 检测器，小目标非机动车与行人召回率高",
+        "desc": "上一代大参数量 CNN 基线模型，用于选型对照",
     },
     "yolo11m": {
-        "name": "YOLO11-M (轻量极速)",
+        "name": "YOLO11-M (历史轻量对照)",
         "file": "yolo11m.pt",
         "arch": "yolo",
         "license": "AGPL-3.0 (Ultralytics)",
-        "desc": "速度最快（约 45 ms），适合纯 CPU 或高吞吐批量检测",
+        "desc": "上一代轻量模型，用于与 YOLO26 同档位对比",
     },
 }
 
@@ -83,8 +97,8 @@ DEFAULT_SETTINGS = {
     "conf_pedestrian": 0.48,
     "inward_margin": 0.004,       # normalized polygon inward margin to suppress curb-edge false alarms
     "speed_threshold_kmh": 15.0,  # km/h threshold for fast non-motor vehicle in sequential frames
-    "scene_width_m": 18.0,        # approximate visible street width in meters for speed estimation
-    "frame_dt_s": 0.5,            # time gap between consecutive frames (seconds)
+    "scene_width_m": 0.0,        # approximate visible street width in meters for speed estimation
+    "frame_dt_s": 0.0,            # time gap between consecutive frames (seconds)
     "weaving_ped_min": 2,         # min nearby walking pedestrians to trigger crowd-weaving hint
 }
 
@@ -177,17 +191,33 @@ def associate_riders(dets: list[dict[str, Any]]) -> None:
                 p["is_rider"] = True
 
 
+def ground_map(cfg):
+    """Normalized image coordinates to a measured rectangular patch of road."""
+    try:
+        pts = np.asarray(cfg.get("ground_points"), dtype=np.float32)
+        w, h = float(cfg.get("ground_width",0)),float(cfg.get("ground_depth",0))
+        if not (0.1 <= w <= 500 and 0.1 <= h <= 500 and pts.shape == (4,2)
+                and np.all((pts>=0)&(pts<=1)) and cv2.isContourConvex(pts)
+                and cv2.contourArea(pts) >= .005):
+            return None
+        matrix = cv2.getPerspectiveTransform(pts,np.float32([[0,0],[w,0],[w,h],[0,h]]))
+        return pts,matrix
+    except (TypeError, ValueError, cv2.error):
+        return None
+
+
 def match_prev_vehicles(
     curr_dets: list[dict[str, Any]],
     prev_dets: list[dict[str, Any]] | None,
     scene_width_m: float,
     frame_dt_s: float,
+    ground=None, aspect=1.0,
 ) -> list[dict[str, Any]]:
     """Pure coordinate + IoU matching across consecutive frames (zero ReID/identity features)."""
     if not prev_dets:
         return []
 
-    dt = max(float(frame_dt_s), 0.1)
+    dt = float(frame_dt_s)
     trajectories: list[dict[str, Any]] = []
 
     for cat in ("motor_vehicle", "non_motor_vehicle"):
@@ -209,17 +239,34 @@ def match_prev_vehicles(
             pd, cd = p_list[r], c_list[c]
             dist = math.hypot(cd["anchor"][0] - pd["anchor"][0], cd["anchor"][1] - pd["anchor"][1])
             if dist <= 0.28:
-                speed_mps = (dist * scene_width_m) / dt
-                speed_kmh = speed_mps * 3.6
                 cd["prev_anchor"] = pd["anchor"]
                 cd["displacement"] = round(dist, 4)
-                cd["speed_kmh"] = round(speed_kmh, 1)
+                speed = None
+                distance = None
+                if 0.01 <= dt <= 60:
+                    if ground is not None:
+                        pts,matrix = ground
+                        anchors = np.float32([pd["anchor"],cd["anchor"]])
+                        if all(cv2.pointPolygonTest(pts,tuple(map(float,p)),False)>=0 for p in anchors):
+                            a,b=cv2.perspectiveTransform(anchors[None],matrix)[0]
+                            distance=float(np.linalg.norm(a-b))
+                    elif scene_width_m>0:
+                        # Compatibility for clients explicitly supplying an orthographic scale.
+                        distance=scene_width_m*math.hypot(cd["anchor"][0]-pd["anchor"][0],aspect*(cd["anchor"][1]-pd["anchor"][1]))
+                # Reject near-ties between two possible matches.
+                alternatives=np.concatenate([np.delete(cost[r,:],c),np.delete(cost[:,c],r)])
+                if len(alternatives) and alternatives.min()-cost[r,c]<.015:
+                    distance=None
+                if distance is not None:
+                    speed=distance*3.6/dt
+                    cd.update(speed_kmh=round(speed,2),distance_m=round(distance,3),interval_s=round(dt,4),above_threshold=False)
+                    cd["_speed"]=speed
                 trajectories.append({
                     "det_id": cd["id"],
                     "category": cat,
                     "p1": pd["anchor"],
                     "p2": cd["anchor"],
-                    "speed_kmh": round(speed_kmh, 1),
+                    "speed_kmh": cd.get("speed_kmh"),
                 })
     return trajectories
 
@@ -241,7 +288,7 @@ class TrafficIntrusionEngine:
         self.device = detect_device()
         self.models: dict[str, Any] = {}
         self._cache: OrderedDict[str, CachedTrafficFrame] = OrderedDict()
-        self._cache_limit = 24
+        self._cache_limit = 128
 
     def available_models(self) -> list[dict[str, Any]]:
         out = []
@@ -251,7 +298,7 @@ class TrafficIntrusionEngine:
         return out
 
     def default_model_id(self) -> str:
-        for mid in ("rtdetr_l", "yolo11l", "yolo11m"):
+        for mid in ("yolo26m", "yolo26s", "rtdetr_l", "yolo11l", "yolo11m"):
             if (MODELS_DIR / MODEL_REGISTRY[mid]["file"]).is_file():
                 return mid
         return "yolo11m"
@@ -420,14 +467,18 @@ class TrafficIntrusionEngine:
         }
         margin = float(cfg["inward_margin"])
         speed_th = float(cfg["speed_threshold_kmh"])
-        scene_w = max(float(cfg["scene_width_m"]), 3.0)
-        dt_s = max(float(cfg["frame_dt_s"]), 0.1)
+        ground=ground_map(cfg)
+        scene_w = 0 if "ground_points" in cfg else float(cfg["scene_width_m"])
+        dt_s = float(cfg["frame_dt_s"])
         weaving_ped_min = max(1, int(cfg["weaving_ped_min"]))
 
         # Filter detections by class-specific confidence threshold
         dets = [dict(d) for d in cached.raw_dets if d["conf"] >= conf_map[d["category"]]]
         associate_riders(dets)
-        trajectories = match_prev_vehicles(dets, prev_detections, scene_w, dt_s)
+        trajectories = match_prev_vehicles(dets, prev_detections, scene_w, dt_s, ground, cached.height/cached.width)
+        for vehicle in dets:
+            if "_speed" in vehicle:
+                vehicle["above_threshold"]=vehicle.pop("_speed") >= speed_th
 
         # Evaluate zone intrusions using ground-contact anchor
         zone_results = []
@@ -524,14 +575,14 @@ class TrafficIntrusionEngine:
 
             # Case A: Sequential multi-frame speed measurement
             if speed_kmh is not None:
-                is_fast = speed_kmh >= speed_th
-                if is_fast and (len(nearby) >= weaving_ped_min or (in_ped_zone and len(nearby) >= 1)):
+                is_fast = d["above_threshold"]
+                if is_fast and len(nearby) >= weaving_ped_min and has_rider:
                     d.setdefault("alerts", []).append("fast_weaving")
                     weaving_events.append({
                         "event_type": "fast_weaving",
                         "mode": "sequential_speed",
                         "severity": "high",
-                        "title": f"非机动车高速穿行人群（估算 {speed_kmh:.1f} km/h · 贴近 {len(nearby)} 名行人）",
+                        "title": f"疑似非机动车高速穿行人群（估算 {speed_kmh:.1f} km/h · 贴近 {len(nearby)} 名行人）",
                         "det_id": d["id"],
                         "speed_kmh": speed_kmh,
                         "nearby_pedestrians": len(nearby),
@@ -549,10 +600,10 @@ class TrafficIntrusionEngine:
                 if has_rider and (surrounded or dense_near or in_zone_near):
                     # Estimate indicative risk score from crowd proximity + blur cue + pedestrian zone
                     risk_score = min(99, int(55 + len(nearby) * 8 + d["blur_score"] * 20 + (12 if in_ped_zone else 0)))
-                    d.setdefault("alerts", []).append("fast_weaving")
+                    d.setdefault("alerts", []).append("crowd_proximity")
                     d["weaving_risk_score"] = risk_score
                     weaving_events.append({
-                        "event_type": "fast_weaving",
+                        "event_type": "crowd_proximity",
                         "mode": "single_frame_cue",
                         "severity": "high" if (in_ped_zone or risk_score >= 78) else "medium",
                         "title": f"疑似非机动车穿行人群（骑行中 · 贴近 {len(nearby)} 名行人 · 风险指数 {risk_score}）",
@@ -564,7 +615,7 @@ class TrafficIntrusionEngine:
                         "risk_score": risk_score,
                         "is_advisory_only": True,
                         "requires_human_review": True,
-                        "hint": "单帧识别到骑行中非机动车紧贴步行人群穿行（空车停放已过滤），请人工复核确认",
+                        "hint": "仅有位置线索，无法确认车速或穿行方向，请人工复核",
                     })
 
         # Evaluate count-line traffic flow crossings (cross-frame)
@@ -604,6 +655,7 @@ class TrafficIntrusionEngine:
             alert_level = {"code": "safe", "label": "通行态势正常", "color": "#10b981"}
 
         return {
+            "ground_valid":ground is not None,
             "analysis_id": cached.analysis_id,
             "model_id": cached.model_id,
             "model_name": MODEL_REGISTRY[cached.model_id]["name"],

@@ -50,6 +50,9 @@ html, body {
 .pill.info { background: rgba(56,189,248,0.14); border-color: rgba(56,189,248,0.4); color: #7dd3fc; }
 .pill.warn { background: rgba(234,179,8,0.14); border-color: rgba(234,179,8,0.45); color: #fde047; }
 
+.quick-hint { display: none; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12.5px; color: #cbd5e1; }
+.quick-hint b { background: #0284c7; color: #fff; padding: 2px 8px; border-radius: 6px; font-size: 11.5px; }
+.quick-hint span { background: #0a1324; border: 1px solid var(--border); padding: 3px 9px; border-radius: 6px; }
 .top-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 select, input[type="text"], input[type="number"] {
   background: #0a1324; border: 1px solid var(--border-hi); color: var(--text);
@@ -110,7 +113,7 @@ select:focus, input:focus { border-color: var(--accent); box-shadow: 0 0 0 2px r
 
 .alert-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .alert-dot { width: 18px; height: 18px; border-radius: 50%; flex-shrink: 0; box-shadow: 0 0 14px currentColor; }
-.alert-title { font-size: 18px; font-weight: 800; }
+.alert-title { font-size: 16.5px; font-weight: 800; line-height: 1.35; }
 .alert-hint { font-size: 13px; color: #dbeafe; margin-top: 3px; }
 .advisory-tag {
   flex-shrink: 0; padding: 6px 12px; border-radius: 8px; font-size: 12px; font-weight: 800;
@@ -237,3 +240,11 @@ details.adv-box[open] summary { margin-bottom: 10px; color: #f1f5f9; }
 .weather-bar input { accent-color:#2dd4bf; vertical-align:middle; }
 #comparison { flex:1; min-width:240px; color:#e1eefb; }
 #saveFrames[hidden] { display:none; }
+.speedCard{background:linear-gradient(122deg,#102c48,#101e34);border-color:#296595}
+.speedLine,.measure{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.speedLine strong{font-size:34px;line-height:1.1;color:#61d5ff;font-variant-numeric:tabular-nums}
+.speedLine span{margin-left:auto}.measure{margin:12px 0;gap:6px}.measure label{font-size:12px;color:#bdd2ed;flex:1;min-width:80px}.measure input{width:100%;margin-top:4px;box-sizing:border-box}
+.speedText,#speedFrames, #speedGuide{font-size:12px;line-height:1.6;margin-top:7px;display:block;color:#c4d8f5}
+#speedFrames{display:flex;overflow:auto;gap:6px;max-width:100%}#speedFrames button{flex:none}
+#speedDialog{color:#eff8ff;background:#10223c;width:min(490px,92vw);margin:auto;border:1px solid #407fa6;border-radius:12px;padding:20px;line-height:1.7}#speedDialog::backdrop{background:#06101ecc}#demoResult{color:#6de3ff;font-size:17px;margin:12px 0}
+.col-right,.speedCard{min-width:0}

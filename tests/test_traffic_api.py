@@ -33,6 +33,7 @@ def test_sequential_fast_weaving_speed_detection():
         {"id": "p2", "coco_id": 0, "category": "pedestrian", "category_zh": "行人", "sublabel": "person",
          "sublabel_zh": "行人", "conf": 0.85, "bbox": [0.54, 0.58, 0.58, 0.76], "anchor": [0.56, 0.75], "blur_score": 0.0},
     ]
+    curr_raw.append(dict(curr_raw[1],id="rider",bbox=[.46,.43,.52,.74],anchor=[.49,.74]))
     cached = CachedTrafficFrame("cid1", 960, 540, "rtdetr_l", curr_raw, 45.0)
     res = eng.evaluate_rules(
         cached=cached,
@@ -46,7 +47,9 @@ def test_sequential_fast_weaving_speed_detection():
     assert res["weaving_events"][0]["speed_kmh"] > 15.0
 
 
-def test_api_end_to_end_intrusion_weaving_presets_and_compliance():
+def test_api_end_to_end_intrusion_weaving_presets_and_compliance(tmp_path, monkeypatch):
+    monkeypatch.setattr("app.main.REVIEW_LOG_PATH",tmp_path / "review.json")
+    monkeypatch.setattr("app.main.SAVED_ZONES_PATH",tmp_path / "zones.json")
     with TestClient(app) as client:
         st = client.get("/api/status").json()
         assert st["offline_mode"] is True
@@ -74,6 +77,8 @@ def test_api_end_to_end_intrusion_weaving_presets_and_compliance():
         assert d1["counts"]["non_motor_vehicle"] >= 2
         assert d1["counts"]["parked_non_motor"] >= 1
         assert len(d1["weaving_events"]) >= 1
+        assert all(e["event_type"] == "crowd_proximity" and e["speed_kmh"] is None
+                   for e in d1["weaving_events"])
         assert len(d1["intrusion_events"]) >= 1
 
         # 2. Car intrusion into pedestrian plaza vs normal outer road (zero FP on outer road!)

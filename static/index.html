@@ -24,11 +24,15 @@
       <span class="pill info tabular" id="devicePill" style="display:none;"></span>
     </div>
 
+    <div class="quick-hint"><b>3步上手</b><span>① 点下方场景或上传照片/短视频</span><span>② 红框自动标出闯入/穿行</span><span>③ 右侧看车流统计与测速演练</span></div>
+
     <div class="top-actions">
       <select id="modelSelect" title="选择本地识别模式">
-        <option value="rtdetr_l">高精度街景模式（推荐）</option>
-        <option value="yolo11l">细小车辆增强模式</option>
-        <option value="yolo11m">轻量极速模式</option>
+        <option value="yolo26m">YOLO26-M 端侧小目标（推荐）</option>
+        <option value="yolo26s">YOLO26-S 多路极速模式</option>
+        <option value="rtdetr_l">RT-DETR-L（Apache-2.0 对照）</option>
+        <option value="yolo11l">YOLO11-L（基线对照）</option>
+        <option value="yolo11m">YOLO11-M（轻量对照）</option>
       </select>
       <input type="file" id="mediaUpload" accept="image/*,video/*" multiple hidden />
       <button class="btn primary big" id="uploadBtn">📤 上传街景照片 / 短视频测试</button>
@@ -149,7 +153,7 @@
             <div class="kpi-sub tabular" id="kpiPedSub">步行 0 人 · 骑车 0 人</div>
           </div>
           <div class="kpi-box">
-            <div class="kpi-label"><span>⚡ 处理速度</span><span class="tag-badge pass" id="kpiSpeedBadge">≤1秒 达标</span></div>
+            <div class="kpi-label"><span>⚡ 图像处理耗时</span><span class="tag-badge pass" id="kpiSpeedBadge">≤1秒 达标</span></div>
             <div class="kpi-val tabular" id="kpiLatency">-- ms</div>
             <div class="kpi-sub tabular" id="kpiLatencySub">本地秒出结果</div>
           </div>
@@ -165,6 +169,30 @@
           <div class="event-row safe"><div class="event-head">✅ 一切正常，没有车辆闯入</div></div>
         </div>
       </div>
+
+      <div class="card speedCard">
+        <div class="card-head"><div class="card-title">⚡ 非机动车测速（连续照片 / 短视频）</div><button id="demoSpeed" class="btn sm primary">▶ 一键测速演练</button></div>
+        <div class="speedLine"><strong id="velocity">—</strong><b>km/h</b><span id="speedBadge" class="tag-badge amber">单张图仅看位置</span></div>
+        <div class="speedText" id="speedText" aria-live="polite"></div>
+        <div id="speedFrames"></div>
+        <details class="adv-box" id="speedCalibBox">
+          <summary>📐 要测真实连拍 / 短视频车速？点这里 3 步标定 <span>展开 ▾</span></summary>
+          <small id="speedGuide" style="margin-top:0;margin-bottom:6px;">① 上传同机位连续照片或短视频 → ② 填路宽/纵深与间隔 → ③ 点“四点标定”框出地面矩形</small>
+          <div class="measure">
+            <label>路面宽(米)<input id="groundW" type="number" placeholder="如 12" step="any" min="0.1" max="500"></label>
+            <label>路面长(米)<input id="groundH" type="number" placeholder="如 8" step="any" min="0.1" max="500"></label>
+            <label>拍摄间隔(秒)<input id="deltaT" type="number" placeholder="如 0.5" step="any" min=".01" max="60"></label>
+            <label>超速线(km/h)<input id="cfgSpeedTh" type="number" value="15" step="1" min="5" max="50"></label>
+          </div>
+          <div class="tool-group"><button class="btn primary sm" id="markGround">📍 点图四点标定</button><button class="btn sm" id="clearGround">取消标定</button><button class="btn sm" id="speedCSV" disabled>⬇ 导出测速 CSV</button></div>
+        </details>
+      </div>
+      <dialog id="speedDialog"><form method="dialog"><button class="btn sm" style="float:right">关闭</button></form>
+        <h3>测速演练 · 模拟坐标</h3><p>演示地面宽 12 米、纵深 8 米。模拟骑行者附近有 2 名行人。</p>
+        <svg viewBox="0 0 420 170" width="100%"><rect x="10" y="10" width="400" height="150" rx="10" fill="#162d47" stroke="#54cdf8"/><path d="M110 110H210l-12 -7m12 7-12 7" fill="none" stroke="#56e6ba" stroke-width="3"/><g fill="#fff" font-size="13"><text x="79" y="133">前一帧</text><text x="196" y="133">当前帧</text><text x="125" y="94">3.00 m</text><text x="129" y="45">行人</text><text x="257" y="45">行人</text></g><g fill="#fca845"><circle cx="150" cy="62" r="8"/><circle cx="270" cy="62" r="8"/></g><circle cx="110" cy="110" r="7" fill="#699aca"/><circle cx="210" cy="110" r="8" fill="#54e6ba"/></svg>
+        <div class="tool-group"><button class="btn primary" id="fastDemo">🔴 0.5 秒快速通过（触发报警）</button><button class="btn" id="slowDemo">🟢 1.5 秒慢速通过（不触发）</button></div>
+        <p id="demoResult"></p><small>调用同一测速与穿行规则，仅用于验算，不写入照片分析或复核台账。</small>
+      </dialog>
 
       <div class="card">
         <div class="card-head">
@@ -207,7 +235,6 @@
             <div class="cfg-cell"><label>机动车灵敏度</label><input type="number" id="cfgConfMotor" step="0.05" min="0.2" max="0.9" value="0.48" class="tabular" /></div>
             <div class="cfg-cell"><label>非机动车灵敏度</label><input type="number" id="cfgConfNonMotor" step="0.05" min="0.2" max="0.9" value="0.42" class="tabular" /></div>
             <div class="cfg-cell"><label>行人灵敏度</label><input type="number" id="cfgConfPed" step="0.05" min="0.2" max="0.9" value="0.48" class="tabular" /></div>
-            <div class="cfg-cell"><label>高速阈值(km/h)</label><input type="number" id="cfgSpeedTh" step="1" min="5" max="50" value="15" class="tabular" /></div>
             <div class="cfg-cell"><label>周围最少行人数</label><input type="number" id="cfgWeavePed" step="1" min="1" max="10" value="2" class="tabular" /></div>
             <div class="cfg-cell"><label>边界内缩防误报</label><input type="number" id="cfgMargin" step="0.002" min="0" max="0.05" value="0.004" class="tabular" /></div>
           </div>

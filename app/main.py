@@ -263,3 +263,49 @@ async def create_review(req: ReviewReq):
     items.append(rec)
     _write_json(REVIEW_LOG_PATH, items[-200:])
     return {"ok": True, "record": rec}
+
+
+@app.get("/api/speed-demo")
+def speed_demo(threshold: float = 15, minimum: int = 2, dt: float = .5):
+    """Known coordinates only. This demonstration never enters the photo event log."""
+    from app.engine import CachedTrafficFrame
+    if not (1 <= threshold <= 100 and 1 <= minimum <= 10 and .01 <= dt <= 60):
+        raise HTTPException(422, "请检查演练参数")
+    def obj(key,x,y,w,h,bike=False):
+        return dict(id=key,category="non_motor_vehicle" if bike else "pedestrian",
+                    conf=.98,anchor=[x,y],bbox=[x-w/2,y-h,x+w/2,y],blur_score=0.)
+    current=[obj("B1",.5,.72,.10,.20,True),obj("R",.5,.69,.055,.31),
+             obj("P1",.38,.72,.05,.27),obj("P2",.62,.72,.05,.27)]
+    cfg=dict(ground_points=[[.1,.2],[.9,.2],[.9,.9],[.1,.9]],ground_width=12,ground_depth=8,
+             frame_dt_s=dt,speed_threshold_kmh=threshold,weaving_ped_min=minimum)
+    result=engine.evaluate_rules(cached=CachedTrafficFrame("demo",960,540,"rtdetr_l",current,0),
+              zones=[],count_lines=[],settings=cfg,prev_detections=[obj("B1",.30,.72,.10,.20,True)])
+    return {"vehicle":result["detections"][0],"events":result["weaving_events"],"simulated":True}
+
+
+class SpeedSequence(BaseModel):
+    ids: list[str]
+    settings: dict[str, Any]
+    zones: list[dict[str, Any]]
+    count_lines: list[dict[str, Any]]
+
+
+@app.post("/api/speed-sequence")
+def speed_sequence(req: SpeedSequence):
+    if not 2 <= len(req.ids) <= 100:
+        raise HTTPException(422, "测速需 2 至 100 张连续图")
+    previous = None
+    size = None
+    results = []
+    for frame_id in req.ids:
+        frame = engine.get_cache(frame_id)
+        if frame is None:
+            raise HTTPException(409, "图片缓存已过期，请重新导入")
+        if size and size != (frame.width, frame.height):
+            raise HTTPException(422, "请使用同一固定机位、相同尺寸的连续图")
+        size = (frame.width, frame.height)
+        result = engine.evaluate_rules(frame,req.zones,req.count_lines,
+                                       {**req.settings,"scene_width_m":0},previous)
+        results.append(result)
+        previous = result["detections"]
+    return results
