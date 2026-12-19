@@ -29,6 +29,22 @@
 - **自动化测试与 CI**：[`tests/`](tests/) + [`.github/workflows/ci.yml`](.github/workflows/ci.yml) + [`Makefile`](Makefile) + [`pyproject.toml`](pyproject.toml)，执行 `make check` 一键完成语法检查、合规红线校验与端侧接口测试
 - **全天候监控流**：已接入总控工作台 **12 路 3 秒循环监控流**（`C01–C09` 对应 `#01–#09` 阳性样例流 + `C10–C12` 雨雾/大雪恶劣天气流），支持内网 `rtsp://` 零代码替换
 
+```text
+traffic-intrusion-guard/
+├── .github/workflows/ci.yml   # GitHub Actions 语法与合规红线 CI
+├── app/                       # FastAPI 端侧服务、YOLO26 检测与四点透视测速引擎
+├── configs/edge_config.yaml   # YOLO26m/s、车速阈值与合规红线配置
+├── docs/ARCHITECTURE.md       # 端侧架构图、YOLO26 选型 ADR 与实测指标
+├── models/README.md           # YOLO26m / YOLO26s / RT-DETR-L 权重清单
+├── sample_data/               # 合规穿行/闯入/雨雪演练样图
+├── scripts/                   # 离线检测与场景压测脚本
+├── static/                    # 零外部 CDN 值班界面（含逐帧估速与 CSV 导出）
+├── tests/                     # 测速精度、API 端到端与合规测试
+├── Dockerfile                 # 端侧容器镜像定义
+├── Makefile                   # make run / lint / test / check
+└── pyproject.toml             # 项目元数据与 pytest 配置
+```
+
 ---
 
 ## 第 7 项 · 非机动车测速
