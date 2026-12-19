@@ -1,0 +1,21 @@
+name: Edge CI (#02 traffic-intrusion-guard)
+
+on:
+  push:
+    branches: ["main", "topic*"]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install lightweight test runner
+        run: pip install pytest
+      - name: Static syntax check
+        run: python -m py_compile app/main.py app/engine.py
+      - name: Run compliance & config verification
+        run: pytest -v tests/test_compliance_and_config.py

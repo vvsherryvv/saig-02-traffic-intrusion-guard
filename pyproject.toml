@@ -1,0 +1,10 @@
+[project]
+name = "saig-02-traffic-intrusion-guard"
+version = "1.0.0"
+description = "江岸公共安全端侧视觉 AI · #02 车流统计与机动车/非机动车穿行识别"
+requires-python = ">=3.10"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-q"

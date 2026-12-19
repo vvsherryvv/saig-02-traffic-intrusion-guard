@@ -1,0 +1,22 @@
+# #02 车流统计与机动车/非机动车穿行识别 · 端侧声明式配置
+module:
+  id: "02"
+  name: "traffic-intrusion-guard"
+  port: 8020
+  default_camera: "C02"
+model:
+  default_id: "yolo26m"
+  candidates: ["yolo26m", "yolo26s", "rtdetr_l"]
+  nms_free: true
+  device: "auto"
+rules:
+  speed_threshold_kmh: 15.0
+  frame_dt_s: 0.5
+  weaving_ped_min: 2
+  parked_filter_enabled: true
+compliance:
+  offline_only: true
+  face_recognition: false
+  plate_recognition: false
+  auto_enforcement: false
+  human_review_required: true

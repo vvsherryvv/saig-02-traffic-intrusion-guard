@@ -1,6 +1,6 @@
 # #02 车流统计、禁行区闯入与非机动车高速穿行测速平台（端侧 YOLO26 工程版）
 
-> 统一平台总控与多视角评测仓库：[saig-workbench](https://github.com/vvsherryvv/saig-workbench) ｜ 已接入 **YOLO26m / YOLO26s（NMS-Free）** 为默认端侧引擎，支持 4 路公开监控视频实时抽帧与四点透视测速。
+> 统一平台总控与多视角评测仓库：[saig-workbench](https://github.com/vvsherryvv/saig-workbench) ｜ 已接入 **YOLO26m / YOLO26s（NMS-Free）** 为默认端侧引擎，支持 12 路全天候监控视频（含雨雪天气）实时抽帧与四点透视测速。
 
 ## 工程研发路线：场景 → YOLO26 选型 → 多视角评测 → 实测指标
 
@@ -21,6 +21,13 @@
 
 - **选型结论**：**YOLO26** 原生 End-to-End **NMS-Free** + 移除 **DFL** + **STAL 小目标标签分配**，使 `YOLO26m` 在高空俯拍 F1（+2.8%~4.4%）、小目标召回（+3.8%~5.9%）及街景 F1（72.4% 全场第一）全面胜过 `YOLO11m/l`；20.4 MB 的 `YOLO26s` 在纯 CPU 上比 `YOLO11l` **快 2.3 倍**且精度持平。系统默认使用 `YOLO26m`，界面右上角保留 `YOLO26s / RT-DETR-L / YOLO11l / YOLO11m` 一键切换对照。
 - **复现命令**：`cd workbench && make eval`（自动生成 [多视角评测报告](https://github.com/vvsherryvv/saig-workbench/blob/main/docs/03-multiview-benchmark-report.md)）；本仓库回归测试执行 `pytest -v`（5/5 全部通过，含四点透视测速验算）。
+
+
+### 4. 工程目录结构与自动化验证
+- **声明式配置**：[`configs/edge_config.yaml`](configs/edge_config.yaml)（集中管理模型、阈值与合规红线）
+- **架构与选型文档**：[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)（含 Mermaid 架构图、ADR 选型记录与端侧实测指标）
+- **自动化测试与 CI**：[`tests/`](tests/) + [`.github/workflows/ci.yml`](.github/workflows/ci.yml) + [`Makefile`](Makefile) + [`pyproject.toml`](pyproject.toml)，执行 `make check` 一键完成语法检查、合规红线校验与端侧接口测试
+- **全天候监控流**：已接入总控工作台 **12 路 3 秒循环监控流**（`C01–C09` 对应 `#01–#09` 阳性样例流 + `C10–C12` 雨雾/大雪恶劣天气流），支持内网 `rtsp://` 零代码替换
 
 ---
 
