@@ -1,6 +1,6 @@
 from PIL import Image
 import numpy as np
-from scripts.benchmark_traffic import (
+from evaluation.benchmark_traffic import (
     load_coco_street_samples,
     TrafficIntrusionEngine,
     _box_iou,

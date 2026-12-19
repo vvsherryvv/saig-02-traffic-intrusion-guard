@@ -1,7 +1,6 @@
 """Robust contrast recovery for veiled images, without generative reconstruction."""
 
 import numpy as np
-from PIL import Image
 
 
 def restore(rgb):

@@ -7,3 +7,6 @@ data_cache/
 runtime_data/
 models/*.pt
 models/*.pth
+
+.ruff_cache/
+runtime_data/

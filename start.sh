@@ -20,4 +20,4 @@ echo "  访问地址: http://127.0.0.1:${PORT}"
 echo "  合规声明: 100%本地离线 | 零人脸/号牌识别 | 人工复核提示制"
 echo "=========================================================="
 
-exec "${UVICORN}" app.main:app --host 127.0.0.1 --port "${PORT}"
+exec "${UVICORN}" backend.app.main:app --host 127.0.0.1 --port "${PORT}"

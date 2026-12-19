@@ -1,12 +1,22 @@
-.PHONY: run test lint check
+.PHONY: install dev run test lint check benchmark
+PYTHON ?= python3.12
+VENV := .venv/bin/python
 
-run:
-	PORT=8020 bash start.sh
+install:
+	$(PYTHON) -m venv .venv
+	$(VENV) -m pip install -r requirements.txt
 
-lint:
-	python3 -m py_compile app/main.py app/engine.py
+dev run:
+	bash start.sh
 
 test:
-	PYTHONPATH=. ../crowd-risk-guard/.venv/bin/pytest -v
+	$(VENV) -m pytest -v
+
+lint:
+	python3 -m compileall -q backend evaluation tests
+	find frontend/src -name '*.js' -print0 | xargs -0 -n 1 node --check
 
 check: lint test
+
+benchmark:
+	PYTHONPATH=. $(VENV) evaluation/benchmark_traffic.py

@@ -1,0 +1,8 @@
+services:
+  guard:
+    build:
+      context: ..
+    ports:
+      - "127.0.0.1:8020:8020"
+    volumes:
+      - ../runtime_data:/app/runtime_data

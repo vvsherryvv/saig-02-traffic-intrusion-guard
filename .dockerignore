@@ -1,0 +1,7 @@
+.git
+.venv
+**/__pycache__
+runtime_data
+wheelhouse
+deliverables
+.pytest_cache

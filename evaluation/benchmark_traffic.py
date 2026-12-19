@@ -14,7 +14,10 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from app.engine import COCO_TO_CATEGORY, TrafficIntrusionEngine, _box_iou, _point_in_polygon
+from backend.app.core.config import COCO_TO_CATEGORY
+from backend.app.services.traffic import TrafficIntrusionEngine
+from backend.app.algorithms.geometry import _box_iou
+from backend.app.algorithms.geometry import _point_in_polygon
 
 BASE = Path(__file__).resolve().parent.parent
 COCO_IMG = BASE / "data_cache/coco128/images/train2017"

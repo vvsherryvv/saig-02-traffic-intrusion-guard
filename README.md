@@ -1,6 +1,44 @@
-# #02 车流统计、禁行区闯入与非机动车高速穿行测速平台（端侧 YOLO26 工程版）
+# 02 · 车辆穿行识别与非机动车测速
 
-> 统一平台总控与多视角评测仓库：[saig-workbench](https://github.com/vvsherryvv/saig-workbench) ｜ 已接入 **YOLO26m / YOLO26s（NMS-Free）** 为默认端侧引擎，支持 12 路全天候监控视频（含雨雪天气）实时抽帧与四点透视测速。
+检测车辆和行人，关联骑行人员与车辆，按禁行区、连续帧位移和标定参数生成穿行提示。
+
+[源码导读](#源码导读) · [系统架构](docs/ARCHITECTURE.md) · [接口与复测](docs/verification.md) · [样例数据](sample_data/) · [交付材料](deliverables/) · [模型清单](models/README.md)
+
+![车辆穿行识别与非机动车测速演示](deliverables/screenshots/01_ebike_weaving_crowd_alert.png)
+
+## 源码导读
+
+| 环节 | 实现 |
+| --- | --- |
+| 骑行关联 | [`backend/app/algorithms/riders.py`](backend/app/algorithms/riders.py) |
+| 地面映射 | [`backend/app/algorithms/calibration.py`](backend/app/algorithms/calibration.py) |
+| 帧间匹配 | [`backend/app/algorithms/tracking.py`](backend/app/algorithms/tracking.py) |
+| 穿行判定 | [`backend/app/services/traffic.py`](backend/app/services/traffic.py) |
+| 前端交互 | [`frontend/src/services/speed.js`](frontend/src/services/speed.js) |
+| 回归测试 | [`tests/test_traffic_api.py`](tests/test_traffic_api.py) |
+
+[后端入口](backend/app/main.py) 负责组装 FastAPI 服务。浏览器从 [前端入口](frontend/src/main.js) 加载交互逻辑，沿用 `/static` 资源地址，无需额外启动前端服务器。
+
+测速依赖真实时间差和地面尺度标定，画面位移不能直接当作实际车速。
+
+## 本地运行
+
+建议使用 Python 3.12 和 Node.js 22。请在仓库根目录运行命令。模型权重未随 Git 源码分发，放在 `models/` 下。`bash scripts/download_models.sh` 可准备 RT-DETR 与 YOLO11。使用 YOLO26 时，需另行放入 `yolo26m.pt` 或 `yolo26s.pt`。
+
+```bash
+make install
+make dev
+```
+
+打开 [本地页面](http://127.0.0.1:8020/)。环境已就绪时可直接 `bash start.sh`。端口可通过 `PORT` 修改。
+
+## 验证
+
+- `make lint` 检查 Python 与 JavaScript 语法。
+- `make test` 执行测试。[GitHub Actions](.github/workflows/ci.yml) 只运行无需模型的检查。
+- `make benchmark` 复测本题。完整基准需要 data_cache/coco128。速度样例和标定测试见 tests/test_speed.py。
+
+详见 [接口、评测条件与部署](docs/verification.md) 和 [开源许可](LICENSE)。
 
 ## 工程研发路线：场景 → YOLO26 选型 → 多视角评测 → 实测指标
 
@@ -23,29 +61,7 @@
 - **复现命令**：`cd workbench && make eval`（自动生成 [多视角评测报告](https://github.com/vvsherryvv/saig-workbench/blob/main/docs/03-multiview-benchmark-report.md)）；本仓库回归测试执行 `pytest -v`（5/5 全部通过，含四点透视测速验算）。
 
 
-### 4. 工程目录结构与自动化验证
-- **声明式配置**：[`configs/edge_config.yaml`](configs/edge_config.yaml)（集中管理模型、阈值与合规红线）
-- **架构与选型文档**：[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)（含 Mermaid 架构图、ADR 选型记录与端侧实测指标）
-- **自动化测试与 CI**：[`tests/`](tests/) + [`.github/workflows/ci.yml`](.github/workflows/ci.yml) + [`Makefile`](Makefile) + [`pyproject.toml`](pyproject.toml)，执行 `make check` 一键完成语法检查、合规红线校验与端侧接口测试
-- **全天候监控流**：已接入总控工作台 **12 路 3 秒循环监控流**（`C01–C09` 对应 `#01–#09` 阳性样例流 + `C10–C12` 雨雾/大雪恶劣天气流），支持内网 `rtsp://` 零代码替换
 
-```text
-traffic-intrusion-guard/
-├── .github/workflows/ci.yml   # GitHub Actions 语法与合规红线 CI
-├── app/                       # FastAPI 端侧服务、YOLO26 检测与四点透视测速引擎
-├── configs/edge_config.yaml   # YOLO26m/s、车速阈值与合规红线配置
-├── docs/ARCHITECTURE.md       # 端侧架构图、YOLO26 选型 ADR 与实测指标
-├── models/README.md           # YOLO26m / YOLO26s / RT-DETR-L 权重清单
-├── sample_data/               # 合规穿行/闯入/雨雪演练样图
-├── scripts/                   # 离线检测与场景压测脚本
-├── static/                    # 零外部 CDN 值班界面（含逐帧估速与 CSV 导出）
-├── tests/                     # 测速精度、API 端到端与合规测试
-├── Dockerfile                 # 端侧容器镜像定义
-├── Makefile                   # make run / lint / test / check
-└── pyproject.toml             # 项目元数据与 pytest 配置
-```
-
----
 
 ## 第 7 项 · 非机动车测速
 
@@ -69,7 +85,7 @@ traffic-intrusion-guard/
 默认 RT-DETR-L。增强时恢复对比度，再用 RT-DETR-L 和 YOLO11-L 检测，同类重叠框按 IoU ≥ 0.35 合并。
 COCO128 train2017 街景子集 18 张、100 个标注目标，类别内匹配 IoU ≥ 0.45。三类合计 F1 越高越好。清晰图 74.32% → 73.12%，模拟雾化图 68.57% → 75.53%。雾化增强后引擎耗时中位数 121 ms。该数据来自训练集子集，可能与模型训练数据重叠。速度依赖场景宽度校准，只作参考。
 
-在项目目录激活环境，准备好 data_cache 中对应公开数据后运行 `PYTHONPATH=. python scripts/weather_test.py`。同一批图按原图 35% 加 RGB(230,230,230) 65% 模拟均匀雾化，比较增强关闭和开启。结果只反映此项对比度测试，不能代表真实雨雪、遮挡或未知视频。耗时为本机 MPS 测量，不含浏览器解码和网络。
+在项目目录激活环境，准备好 data_cache 中对应公开数据后运行 `PYTHONPATH=. python evaluation/weather_test.py`。同一批图按原图 35% 加 RGB(230,230,230) 65% 模拟均匀雾化，比较增强关闭和开启。结果只反映此项对比度测试，不能代表真实雨雪、遮挡或未知视频。耗时为本机 MPS 测量，不含浏览器解码和网络。
 
 [查看雨雾演示截图](deliverables/雨雾增强.png)
 
@@ -80,7 +96,7 @@ COCO128 train2017 街景子集 18 张、100 个标注目标，类别内匹配 Io
 
 1. **零人脸识别 / 零号牌与身份比对**：模型仅检测 COCO 通用车辆与行人外框（`car/bus/truck/bicycle/motorcycle/person`），不做任何人脸识别、车牌 OCR、ReID 或人员/车辆身份信息输出。
 2. **仅作辅助提示 · 人工复核制**：所有闯入与穿行告警均明确标注“辅助提示 · 待人工复核”，内置人工复核确认台账（确认提示 / 转人工现场核查 / 标注误报），系统不自动定性、不自动处置。
-3. **100% 本地离线运行**：所有模型权重（`models/`）与前端静态文件（`static/`，无外部 CDN）本地打包，强制 `ULTRALYTICS_OFFLINE=1`，不向任何第三方云端上传图片。
+3. **100% 本地离线运行**：所有模型权重（`models/`）与前端静态文件（`frontend/`，无外部 CDN）本地打包，强制 `ULTRALYTICS_OFFLINE=1`，不向任何第三方云端上传图片。
 
 ---
 
@@ -107,38 +123,15 @@ COCO128 train2017 街景子集 18 张、100 个标注目标，类别内匹配 Io
 
 ---
 
-## 快速启动
-
-### 方式一：本地一键启动（默认端口 `8020`）
-
-```bash
-cd traffic-intrusion-guard
-./start.sh
-```
-
-浏览器访问：**`http://127.0.0.1:8020`**（可通过 `PORT=8081 ./start.sh` 指定端口）。
-
-> 注：`start.sh` 优先使用当前目录 `.venv`，若未单独创建则自动复用同级 `../crowd-risk-guard/.venv`；如需独立迁移单目录部署，执行 `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt` 即可。
-
-### 方式二：Docker 本地离线镜像部署
-
-```bash
-cd traffic-intrusion-guard
-docker build -t traffic-intrusion-guard:local .
-docker run --rm -p 8020:8020 traffic-intrusion-guard:local
-```
-
----
-
 ## 自动化验证与基准复现
 
 ```bash
 cd traffic-intrusion-guard
 # 1. 端到端自动化验收测试
-../crowd-risk-guard/.venv/bin/pytest -v
+.venv/bin/pytest -v
 
 # 2. COCO 2017 街景公开集三类精度、禁行区召回率与耗时基准评测
-PYTHONPATH=. ../crowd-risk-guard/.venv/bin/python scripts/benchmark_traffic.py
+PYTHONPATH=. .venv/bin/python evaluation/benchmark_traffic.py
 ```
 
 ---
