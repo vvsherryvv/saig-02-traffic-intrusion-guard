@@ -32,3 +32,8 @@ def test_module_dependencies_exist():
     for module in (ROOT / "frontend/src").rglob("*.js"):
         for path in re.findall(r'from\s+"(\.[^"]+)"', module.read_text()):
             assert (module.parent / path).is_file(), (module, path)
+
+
+def test_single_browser_entry():
+    assert (ROOT / "frontend/index.html").is_file()
+    assert not (ROOT / "static/index.html").exists()
